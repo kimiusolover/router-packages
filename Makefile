@@ -1,4 +1,4 @@
-.PHONY: check test-router-dslite-ip6tnl test-router-dslite-discovery test-router-dslite test-tiny-plan test-source-lock test-ax23v-entrypoint test-router-prefix test-router-ipv6-nat build-% build-ax23v-%
+.PHONY: check test-router-dslite-ip6tnl test-router-dslite-discovery test-router-dslite test-tiny-plan test-source-lock test-ax23v-entrypoint test-router-prefix test-router-ipv6-nat test-systemd-recipe build-% build-ax23v-%
 
 check:
 	bash ./packaging/check
@@ -8,6 +8,9 @@ test-tiny-plan:
 
 test-source-lock:
 	bash ./packaging/test-source-lock
+
+test-systemd-recipe:
+	bash ./packaging/test-systemd-recipe
 
 test-ax23v-entrypoint:
 	bash ./packaging/test-ax23v-entrypoint

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin" "$tmp/source" "$tmp/dest"
+
+cat >"$tmp/bin/meson" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >>"$MESON_LOG"
+case "$1" in
+  setup|compile|install) ;;
+  *) exit 2 ;;
+esac
+SH
+cat >"$tmp/bin/pkg-config" <<'SH'
+#!/usr/bin/env bash
+[[ "$*" == "--exists libucontext" && -f "$PKG_CONFIG_OK_FILE" ]]
+SH
+chmod +x "$tmp/bin/meson" "$tmp/bin/pkg-config"
+
+export PATH="$tmp/bin:$PATH"
+export SOURCE_ROOT="$tmp/source" BUILD_DIR="$tmp/build" DESTDIR="$tmp/dest"
+export MESON_LOG="$tmp/meson.log" PKG_CONFIG_OK_FILE="$tmp/libucontext.ok"
+
+run_recipe() (
+  source "$root/core/systemd/recipe"
+  tiny_args() { :; }
+  build
+)
+
+: >"$MESON_LOG"
+printf '261.1\n' >"$SOURCE_ROOT/meson.version"
+touch "$PKG_CONFIG_OK_FILE"
+MUSL_VERSION=1.2.6 PKG_CONFIG="$tmp/bin/pkg-config" run_recipe
+for required_arg in \
+  -Dlibc=musl \
+  -Dnss-myhostname=false \
+  -Dnss-mymachines=disabled \
+  -Dnss-resolve=disabled \
+  -Dnss-systemd=false \
+  -Dgshadow=false \
+  -Didn=false \
+  -Dutmp=false \
+  -Dhomed=disabled \
+  -Dnsresourced=false \
+  -Duserdb=false; do
+  grep -Fxq -- "$required_arg" "$MESON_LOG" || {
+    echo "missing Meson argument: $required_arg" >&2
+    exit 1
+  }
+done
+
+: >"$MESON_LOG"
+if MUSL_VERSION=1.2.5 PKG_CONFIG="$tmp/bin/pkg-config" run_recipe 2>"$tmp/old-musl.err"; then
+  echo "systemd v261 unexpectedly accepted musl 1.2.5" >&2
+  exit 1
+fi
+grep -Fq 'requires musl >= 1.2.6' "$tmp/old-musl.err"
+test ! -s "$MESON_LOG"
+
+rm -f "$PKG_CONFIG_OK_FILE"
+if MUSL_VERSION=1.2.6 PKG_CONFIG="$tmp/bin/pkg-config" run_recipe 2>"$tmp/no-libucontext.err"; then
+  echo "systemd v261 unexpectedly accepted missing libucontext" >&2
+  exit 1
+fi
+grep -Fq 'requires target dependency libucontext' "$tmp/no-libucontext.err"
+test ! -s "$MESON_LOG"
+
+printf '259.3\n' >"$SOURCE_ROOT/meson.version"
+: >"$MESON_LOG"
+unset PKG_CONFIG
+MUSL_VERSION=1.2.5 run_recipe
+grep -Fxq -- -Dlibc=musl "$MESON_LOG"
+
+echo 'systemd musl recipe checks passed'
