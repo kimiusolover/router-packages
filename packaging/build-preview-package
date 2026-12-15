@@ -114,8 +114,8 @@ def build(args):
         if abi == 'x86_64-musl':
             dependencies.append('libgcc')
         info = {'pkgname': 'router-prefix', 'pkgbase': 'router-prefix', 'pkgver': version,
-                'pkgdesc': 'Router OS persistent IPv6 prefix runtime (preview candidate)',
-                'url': '', 'builddate': str(epoch), 'packager': 'Router OS preview builder',
+                'pkgdesc': 'SystemWrt persistent IPv6 prefix runtime (preview candidate)',
+                'url': '', 'builddate': str(epoch), 'packager': 'SystemWrt preview builder',
                 'size': str(size), 'arch': 'x86_64'}
         (stage / '.PKGINFO').write_text(''.join(f'{k} = {v}\n' for k, v in info.items()) +
                                        ''.join(f'depend = {v}\n' for v in dependencies))
