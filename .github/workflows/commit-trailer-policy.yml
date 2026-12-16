@@ -32,6 +32,7 @@ jobs:
         if: github.event.pull_request.user.login != 'dependabot[bot]'
         with:
           go-version-file: routerctl/go.mod
+          cache-dependency-path: routerctl/go.sum
 
       - name: Fetch pull request commits without checking out PR code
         if: github.event.pull_request.user.login != 'dependabot[bot]'
