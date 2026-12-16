@@ -29,6 +29,15 @@ export DESTDIR=/path/to/package-root
 make build-systemd
 ```
 
+A systemd build uses `-Dlibc=musl` and disables NSS, gshadow, IDN, utmp,
+homed, userdbd, and nsresourced integrations that are unavailable on musl.
+For systemd v261 and newer, export `MUSL_VERSION` with the target libc version
+(at least 1.2.6) and set `PKG_CONFIG` to the target-sysroot-aware pkg-config
+executable. The recipe fails closed unless that pkg-config resolves
+`libucontext` from the target sysroot. See the [upstream v261 build requirements](https://github.com/systemd/systemd/blob/v261/README),
+the [fiber change that added the musl dependency](https://github.com/systemd/systemd/commit/8533513aff),
+and [Buildroot's musl support discussion](https://lists.buildroot.org/pipermail/buildroot/2026-November/817464.html).
+
 A source record must validate against `router-upstream`'s
 `schemas/source-lock-v1.schema.json`, have `status: locked`, an immutable
 revision, reviewed retrieval provenance, an archive cache filename, and a

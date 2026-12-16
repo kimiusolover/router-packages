@@ -1,10 +1,59 @@
 #!/usr/bin/env bash
 source_id=systemd
 
+systemd_check_musl_target() {
+  local systemd_version systemd_major musl_major musl_minor musl_patch
+  [[ -r "$SOURCE_ROOT/meson.version" ]] || {
+    echo "systemd source is missing meson.version" >&2
+    return 1
+  }
+  systemd_version=$(<"$SOURCE_ROOT/meson.version")
+  [[ "$systemd_version" =~ ^([0-9]+)\. ]] || {
+    echo "cannot parse systemd version: $systemd_version" >&2
+    return 1
+  }
+  systemd_major=${BASH_REMATCH[1]}
+
+  # v261's upstream README requires musl >= 1.2.6 for -Dlibc=musl.
+  # The fiber implementation also needs libucontext on musl (commit 8533513aff).
+  if (( systemd_major >= 261 )); then
+    [[ ${MUSL_VERSION:-} =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)([-+].*)?$ ]] || {
+      echo "systemd v261+ requires MUSL_VERSION from the target toolchain (>= 1.2.6)" >&2
+      return 1
+    }
+    musl_major=${BASH_REMATCH[1]}
+    musl_minor=${BASH_REMATCH[2]}
+    musl_patch=${BASH_REMATCH[3]}
+    if (( musl_major < 1 || (musl_major == 1 && musl_minor < 2) || (musl_major == 1 && musl_minor == 2 && musl_patch < 6) )); then
+      echo "systemd v261+ requires musl >= 1.2.6; found $MUSL_VERSION" >&2
+      return 1
+    fi
+
+    [[ -n ${PKG_CONFIG:-} ]] || {
+      echo "systemd v261+ requires PKG_CONFIG for the target sysroot and libucontext" >&2
+      return 1
+    }
+    command -v "$PKG_CONFIG" >/dev/null 2>&1 || {
+      echo "target pkg-config executable not found: $PKG_CONFIG" >&2
+      return 1
+    }
+    "$PKG_CONFIG" --exists libucontext || {
+      echo "systemd v261+ requires target dependency libucontext" >&2
+      return 1
+    }
+  fi
+}
+
 build() {
+  systemd_check_musl_target || return $?
   meson setup "$BUILD_DIR" "$SOURCE_ROOT" \
     --prefix=/usr --libdir=/usr/lib \
-    -Dmode=release -Dsysusers=true -Dtmpfiles=true -Dfirstboot=false \
+    -Dmode=release -Dlibc=musl \
+    -Dsysusers=true -Dtmpfiles=true -Dfirstboot=false \
+    -Dnss-myhostname=false -Dnss-mymachines=disabled \
+    -Dnss-resolve=disabled -Dnss-systemd=false \
+    -Dgshadow=false -Didn=false -Dutmp=false \
+    -Dhomed=disabled -Dnsresourced=false -Duserdb=false \
     $(tiny_args meson)
   meson compile -C "$BUILD_DIR"
   DESTDIR="$DESTDIR" meson install -C "$BUILD_DIR"
