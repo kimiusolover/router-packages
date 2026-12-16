@@ -45,7 +45,7 @@ systemd_check_musl_target() {
 }
 
 build() {
-  systemd_check_musl_target
+  systemd_check_musl_target || return $?
   meson setup "$BUILD_DIR" "$SOURCE_ROOT" \
     --prefix=/usr --libdir=/usr/lib \
     -Dmode=release -Dlibc=musl \
