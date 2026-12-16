@@ -2,69 +2,18 @@
 """Generate a package build/runtime profile from the tiny-layer contract."""
 import argparse
 import json
-import re
 from pathlib import Path
 
 CLASSES = {"required", "conditional", "excluded", "upstream-required"}
 PACKAGES = {"systemd", "kea", "unbound", "hostapd", "jool"}
 
 
-def scalar(value, line):
-    value = value.strip()
-    if not value:
-        return {}
-    if value.startswith(("[", "{")):
-        try:
-            return json.loads(value)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"line {line}: invalid JSON scalar") from exc
-    if value in {"true", "false"}:
-        return value == "true"
-    if re.fullmatch(r"[0-9]+", value):
-        return int(value)
-    return value
-
-
-def load_yaml(path):
-    """Parse the deliberately small, data-only YAML subset used by tiny/."""
-    entries = []
-    for number, raw in enumerate(path.read_text().splitlines(), 1):
-        text = raw.split("#", 1)[0].rstrip()
-        if not text:
-            continue
-        indent = len(text) - len(text.lstrip(" "))
-        if indent % 2 or "\t" in raw:
-            raise ValueError(f"line {number}: use two-space indentation")
-        entries.append((indent, text.strip(), number))
-
-    def block(index, indent):
-        if index >= len(entries) or entries[index][0] < indent:
-            return {}, index
-        is_list = entries[index][1].startswith("- ")
-        result = [] if is_list else {}
-        while index < len(entries) and entries[index][0] == indent:
-            _, text, number = entries[index]
-            if is_list:
-                if not text.startswith("- "):
-                    raise ValueError(f"line {number}: cannot mix list and map")
-                result.append(scalar(text[2:], number))
-                index += 1
-                continue
-            if text.startswith("- ") or ":" not in text:
-                raise ValueError(f"line {number}: expected key: value")
-            key, value = text.split(":", 1)
-            if not key or key.strip() != key:
-                raise ValueError(f"line {number}: invalid key")
-            index += 1
-            result[key] = scalar(value, number)
-            if not value.strip() and index < len(entries) and entries[index][0] > indent:
-                result[key], index = block(index, indent + 2)
-        return result, index
-
-    result, end = block(0, 0)
-    if end != len(entries):
-        raise ValueError("invalid indentation")
-    return result
+def load_policy(path):
+    """Load the JSON tiny-layer policy for one package."""
+    try:
+        return json.loads(path.read_text())
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path}: invalid JSON: {exc}") from exc
 
 
 def capability_file(path, prefix):
@@ -78,7 +27,7 @@ def capability_file(path, prefix):
 
 
 def validate(policy, package):
-    if set(policy) != {"schemaVersion", "package", "features"}:
+    if not isinstance(policy, dict) or set(policy) != {"schemaVersion", "package", "features"}:
         raise ValueError("policy has unknown or missing top-level keys")
     if policy["schemaVersion"] != 1 or policy["package"] != package:
         raise ValueError("policy package or schemaVersion is invalid")
@@ -107,9 +56,9 @@ def main():
     parser.add_argument("--output", required=True, help="generated/tiny output directory")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
-    policy_path = root / "tiny" / args.package / "features.yaml"
+    policy_path = root / "tiny" / args.package / "features.json"
     try:
-        policy = load_yaml(policy_path)
+        policy = load_policy(policy_path)
         validate(policy, args.package)
         capability_sources = {
             "device": capability_file(args.device, ""),

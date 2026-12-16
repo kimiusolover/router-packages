@@ -13,7 +13,8 @@ for component in "${components[@]}"; do
 done
 
 for component in "${tiny_components[@]}"; do
-  test -s "$root/tiny/$component/features.yaml" || { echo "missing tiny policy: $component" >&2; exit 1; }
+  test -s "$root/tiny/$component/features.json" || { echo "missing tiny policy: $component" >&2; exit 1; }
+  python3 -m json.tool "$root/tiny/$component/features.json" >/dev/null || { echo "invalid tiny policy JSON: $component" >&2; exit 1; }
 done
 python3 "$root/packaging/tiny-plan" --help >/dev/null
 # Allow exit 1 (usage / no args); any other non-zero is a hard failure.

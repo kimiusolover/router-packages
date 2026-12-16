@@ -1,6 +1,6 @@
 # Tiny layer
 
-`tiny/<package>/features.yaml` is a policy overlay, never a copy or fork of
+`tiny/<package>/features.json` is a policy overlay, never a copy or fork of
 upstream source. Its shared v1 contract is described in `schema.json`.
 
 Every feature has exactly one classification: `required`, `conditional`,
